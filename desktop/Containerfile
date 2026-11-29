@@ -48,7 +48,7 @@ RUN dnf -y install jq unzip && \
 # Build with --target sinners-gaming (CI publishes it as sinners-gaming-bootc).
 FROM sinners AS sinners-gaming
 
-RUN dnf -y install gamescope mangohud gamemode wivrn
+RUN dnf -y install gamescope mangohud gamemode
 
 RUN sed -i \
       -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora) (Gaming Build)\"/" \
