@@ -14,13 +14,15 @@ RUN dnf -y install --allowerasing fuse fuse-libs steam tailscale \
                    qv4l2 intel-compute-runtime ocl-icd \
 				   apr apr-util zlib-ng zlib-ng-compat x264 x264-libs
 
+# OS updates come from bootc-fetch-apply-updates.timer; keep Discover to Flatpaks.
+RUN dnf -y remove plasma-discover-rpm-ostree
+
 COPY etc/ /etc/
 COPY usr/ /usr/
 
-# Custom image name for fetch tools. Only touch display fields; ID/VERSION_ID/etc. must stay Fedora's.
 RUN sed -i \
-      -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora))\"/" \
-      -e 's/^VARIANT=.*/VARIANT="Sinners"/' \
+      -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora)\"/" \
+      -e 's/^VARIANT=.*/VARIANT="Sinners Desktop"/' \
       /usr/lib/os-release && \
     echo 'IMAGE_ID="sinners"' >> /usr/lib/os-release
 
@@ -38,25 +40,21 @@ RUN dnf -y install jq unzip && \
     artifact=$(curl -fsSL "$api/runs/$run/artifacts?name=xrizer-nightly-release" | jq -ec '.artifacts[0]') && \
     sha=$(jq -er '.workflow_run.head_sha' <<<"$artifact") && \
     digest=$(jq -er '.digest | sub("^sha256:"; "")' <<<"$artifact") && \
-    echo "xrizer nightly: run $run, commit $sha" && \
     curl -fsSL -o /tmp/xrizer.zip "https://nightly.link/Supreeeme/xrizer/actions/runs/$run/xrizer-nightly-release.zip" && \
     echo "$digest  /tmp/xrizer.zip" | sha256sum -c - && \
     unzip -q /tmp/xrizer.zip -d /tmp/out && mv /tmp/out/xrizer /xrizer && \
     echo "nightly-$sha" > /xrizer/bin/version.txt
 
-# Gaming variant: everything above plus extras.
-# Build with --target sinners-gaming (CI publishes it as sinners-gaming-bootc).
 FROM sinners AS sinners-gaming
 
 RUN dnf -y install gamescope mangohud gamemode
 
 RUN sed -i \
-      -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora) (Gaming Build)\"/" \
+      -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora)\"/" \
       -e 's/^VARIANT=.*/VARIANT="Sinners Gaming"/' \
       -e 's/^IMAGE_ID=.*/IMAGE_ID="sinners-gaming"/' \
       /usr/lib/os-release
 
-# xrizer (OpenVR -> OpenXR) isn't packaged for Fedora; use the upstream nightly build.
 COPY --from=xrizer /xrizer /usr/lib/xrizer
 
 RUN dnf clean all && rm -rf /var/cache/libdnf5 /var/log/dnf5.log* && bootc container lint
