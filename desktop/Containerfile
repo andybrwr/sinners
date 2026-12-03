@@ -14,9 +14,6 @@ RUN dnf -y install --allowerasing fuse fuse-libs steam tailscale \
                    qv4l2 intel-compute-runtime ocl-icd \
 				   apr apr-util zlib-ng zlib-ng-compat x264 x264-libs
 
-# OS updates come from bootc-fetch-apply-updates.timer; keep Discover to Flatpaks.
-RUN dnf -y remove plasma-discover-rpm-ostree
-
 COPY etc/ /etc/
 COPY usr/ /usr/
 
@@ -25,8 +22,6 @@ RUN sed -i \
       -e 's/^VARIANT=.*/VARIANT="Sinners Desktop"/' \
       /usr/lib/os-release && \
     echo 'IMAGE_ID="sinners"' >> /usr/lib/os-release
-
-RUN systemctl enable bootc-fetch-apply-updates.timer
 
 RUN dnf clean all && rm -rf /var/cache/libdnf5 /var/log/dnf5.log* && bootc container lint
 
