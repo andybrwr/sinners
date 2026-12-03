@@ -92,13 +92,28 @@ jobs:
       - name: Build with buildah
         id: build-image
         uses: redhat-actions/buildah-build@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           image: ${{ env.IMAGE_NAME }}
           tags: latest ${{ github.sha }} ${{ steps.date.outputs.date }}
           containerfiles:
             ./Containerfile
-          extra-args: --target ${{ matrix.target }}
+          extra-args: --target ${{ matrix.target }} --secret id=github_token,env=GITHUB_TOKEN
           context: ./desktop
+
+      - name: Rechunk with chunkah
+        env:
+          IMG: localhost/${{ env.IMAGE_NAME }}:latest
+        run: |
+          sudo mkdir -p /mnt/chunkah && sudo chown "$USER" /mnt/chunkah
+          podman run --rm \
+            --mount=type=image,src=$IMG,dst=/chunkah \
+            -v /mnt/chunkah:/out \
+            -e CHUNKAH_CONFIG_STR="$(podman inspect $IMG)" \
+            quay.io/coreos/chunkah:v0.7.1 build \
+              --prune /sysroot/ --label ostree.commit- --label ostree.final-diffid- \
+              --max-layers 128 --compressed --output oci:/out/image
 
       - name: Log in to ghcr
         uses: redhat-actions/podman-login@v1
@@ -109,11 +124,14 @@ jobs:
 
       - name: Push to ghcr
         id: push-to-ghcr
-        uses: redhat-actions/push-to-registry@v3
-        with:
-          image: ${{ steps.build-image.outputs.image }}
-          tags: ${{ steps.build-image.outputs.tags }}
-          registry: ${{ env.REGISTRY }}
+        env:
+          TAGS: latest ${{ github.sha }} ${{ steps.date.outputs.date }}
+        run: |
+          for tag in $TAGS; do
+            skopeo copy --retry-times 3 --digestfile /mnt/chunkah/digest \
+              oci:/mnt/chunkah/image "docker://$REGISTRY/$IMAGE_NAME:$tag"
+          done
+          echo "digest=$(cat /mnt/chunkah/digest)" >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
