@@ -1,0 +1,3 @@
+# Build only the Cirrus amp calibration library, not the whole sound/soc/codecs directory.
+obj-m := snd-soc-cs-amp-lib.o
+snd-soc-cs-amp-lib-y := cs-amp-lib.o

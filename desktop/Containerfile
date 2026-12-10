@@ -1,3 +1,9 @@
+# Patched CS35L41 speaker-amp driver + calibration library for the HP OmniBook X 16
+FROM quay.io/fedora-ostree-desktops/kinoite:44 AS cs35l41
+
+COPY cs35l41/ /tmp/cs35l41/
+RUN /tmp/cs35l41/build.sh
+
 FROM quay.io/fedora-ostree-desktops/kinoite:44 AS sinners
 
 RUN dnf -y install https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
@@ -17,6 +23,10 @@ RUN dnf -y install --allowerasing fuse fuse-libs steam tailscale \
 
 COPY etc/ /etc/
 COPY usr/ /usr/
+
+# Patched CS35L41 modules, if any; modules in updates/ are preferred over the stock one.
+COPY --from=cs35l41 /out/ /
+RUN depmod -a "$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core | tail -1)"
 
 RUN sed -i \
       -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora)\"/" \

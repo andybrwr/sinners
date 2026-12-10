@@ -1,0 +1,126 @@
+cs-amp-lib: fall back to the next EFI calibration variable if one is corrupt.
+
+The HP OmniBook X 16 (SSID 103C8E60) firmware stores a corrupt copy of the
+amp calibration in HP's SmartAmpCalibrationData variable (the data is shifted
+by one byte, so it parses as count=0x2b000000), plus a valid copy in
+CirrusSmartAmpCalibrationData. Stock cs-amp-lib only reads the first variable
+it finds (HP's), reports "EFI cal variable truncated" (-EOVERFLOW), and the amps
+run uncalibrated. Try each variable in turn instead.
+
+--- a/sound/soc/codecs/cs-amp-lib.c
++++ b/sound/soc/codecs/cs-amp-lib.c
+@@ -334,37 +334,22 @@
+ 	return_ptr(buf);
+ }
+ 
+-static struct cirrus_amp_efi_data *cs_amp_get_cal_efi_buffer(struct device *dev,
+-							     efi_char16_t **name,
+-							     efi_guid_t **guid,
+-							     u32 *attr)
++static struct cirrus_amp_efi_data *cs_amp_read_cal_efivar(struct device *dev, int i,
++							  u32 *attr)
+ {
+ 	struct cirrus_amp_efi_data *efi_data;
+ 	unsigned long data_size = 0;
+-	u8 *data;
+ 	efi_status_t status;
+-	int i, ret;
+-
+-	/* Find EFI variable and get size */
+-	for (i = 0; i < ARRAY_SIZE(cs_amp_lib_cal_efivars); i++) {
+-		status = cs_amp_get_efi_variable(cs_amp_lib_cal_efivars[i].name,
+-						 cs_amp_lib_cal_efivars[i].guid,
+-						 attr, &data_size, NULL);
+-		if (status == EFI_BUFFER_TOO_SMALL)
+-			break;
+-	}
++	u8 *data;
+ 
++	status = cs_amp_get_efi_variable(cs_amp_lib_cal_efivars[i].name,
++					 cs_amp_lib_cal_efivars[i].guid,
++					 attr, &data_size, NULL);
+ 	if (status != EFI_BUFFER_TOO_SMALL)
+ 		return ERR_PTR(-ENOENT);
+ 
+-	if (name)
+-		*name = cs_amp_lib_cal_efivars[i].name;
+-
+-	if (guid)
+-		*guid = cs_amp_lib_cal_efivars[i].guid;
+-
+ 	if (data_size < sizeof(*efi_data)) {
+-		dev_err(dev, "EFI cal variable truncated\n");
++		dev_warn(dev, "EFI cal variable %d truncated\n", i);
+ 		return ERR_PTR(-EOVERFLOW);
+ 	}
+ 
+@@ -377,8 +362,8 @@
+ 					 cs_amp_lib_cal_efivars[i].guid,
+ 					 attr, &data_size, data);
+ 	if (status != EFI_SUCCESS) {
+-		ret = -EINVAL;
+-		goto err;
++		kfree(data);
++		return ERR_PTR(-EINVAL);
+ 	}
+ 
+ 	efi_data = (struct cirrus_amp_efi_data *)data;
+@@ -386,9 +371,9 @@
+ 
+ 	if ((efi_data->count > 128) ||
+ 	    struct_size(efi_data, data, efi_data->count) > data_size) {
+-		dev_err(dev, "EFI cal variable truncated\n");
+-		ret = -EOVERFLOW;
+-		goto err;
++		dev_warn(dev, "EFI cal variable %d truncated\n", i);
++		kfree(data);
++		return ERR_PTR(-EOVERFLOW);
+ 	}
+ 
+ 	/* This could be zero-filled space pre-allocated by the BIOS */
+@@ -396,10 +381,42 @@
+ 		efi_data->size = data_size;
+ 
+ 	return efi_data;
++}
++
++/*
++ * Some HP firmware (e.g. OmniBook X 16, SSID 103C8E60) stores a corrupt copy
++ * of the calibration in the HP variable and a valid copy in the Cirrus one,
++ * so try each variable in turn instead of giving up on the first one found.
++ */
++static struct cirrus_amp_efi_data *cs_amp_get_cal_efi_buffer(struct device *dev,
++							     efi_char16_t **name,
++							     efi_guid_t **guid,
++							     u32 *attr)
++{
++	struct cirrus_amp_efi_data *efi_data;
++	int i, ret = -ENOENT;
++
++	for (i = 0; i < ARRAY_SIZE(cs_amp_lib_cal_efivars); i++) {
++		efi_data = cs_amp_read_cal_efivar(dev, i, attr);
++		if (!IS_ERR(efi_data)) {
++			if (name)
++				*name = cs_amp_lib_cal_efivars[i].name;
++			if (guid)
++				*guid = cs_amp_lib_cal_efivars[i].guid;
++			if (i > 0 && ret != -ENOENT)
++				dev_info(dev, "Using fallback EFI cal variable %d\n", i);
++			return efi_data;
++		}
++
++		/* Remember a real failure over "not present" */
++		if (PTR_ERR(efi_data) != -ENOENT)
++			ret = PTR_ERR(efi_data);
++		if (ret == -ENOMEM)
++			break;
++	}
+ 
+-err:
+-	kfree(data);
+-	dev_err(dev, "Failed to read calibration data from EFI: %d\n", ret);
++	if (ret != -ENOENT)
++		dev_err(dev, "Failed to read calibration data from EFI: %d\n", ret);
+ 
+ 	return ERR_PTR(ret);
+ }

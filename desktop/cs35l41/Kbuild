@@ -1,0 +1,5 @@
+# Build only the CS35L41 HDA module, not the whole side-codecs directory.
+ccflags-y += -I$(src)/../../common
+
+obj-m := snd-hda-scodec-cs35l41.o
+snd-hda-scodec-cs35l41-y := cs35l41_hda.o cs35l41_hda_property.o
