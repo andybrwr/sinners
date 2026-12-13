@@ -1,0 +1,8 @@
+# Kernel arguments for the anti-cheat Linux setup.
+# bootc applies these on install and on upgrade to an image that has this file.
+kargs = [
+  "lockdown=integrity",
+  "iommu.passthrough=0",
+  "intel_iommu=on",
+  "sysctl.kernel.kexec_load_disabled=1",
+]

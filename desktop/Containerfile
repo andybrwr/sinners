@@ -56,6 +56,9 @@ FROM sinners AS sinners-gaming
 
 RUN dnf -y install gamescope mangohud gamemode
 
+# Kernel arguments for anti-cheat (lockdown, IOMMU, no kexec).
+COPY gaming/usr/ /usr/
+
 RUN sed -i \
       -e "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Sinners $(rpm -E %fedora)\"/" \
       -e 's/^VARIANT=.*/VARIANT="Sinners Gaming"/' \
