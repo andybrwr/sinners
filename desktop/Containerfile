@@ -19,7 +19,7 @@ RUN dnf -y install --allowerasing fuse fuse-libs steam tailscale \
                    ladspa-swh-plugins lsp-plugins-ladspa neovim \
                    qv4l2 intel-compute-runtime ocl-icd \
 				   apr apr-util zlib-ng zlib-ng-compat x264 x264-libs \
-				   distrobox qemu-img edk2-ovmf genisoimage swtpm swtpm-tools
+				   distrobox 
 
 COPY etc/ /etc/
 COPY usr/ /usr/
@@ -54,7 +54,8 @@ RUN --mount=type=secret,id=github_token \
 
 FROM sinners AS sinners-gaming
 
-RUN dnf -y install gamescope mangohud gamemode
+RUN dnf -y install gamescope mangohud gamemode \
+				   qemu-img edk2-ovmf genisoimage swtpm swtpm-tools
 
 # Kernel arguments for anti-cheat (lockdown, IOMMU, no kexec).
 COPY gaming/usr/ /usr/
