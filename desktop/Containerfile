@@ -19,7 +19,7 @@ RUN dnf -y install --allowerasing fuse fuse-libs steam tailscale \
                    ladspa-swh-plugins lsp-plugins-ladspa neovim \
                    qv4l2 intel-compute-runtime ocl-icd \
 				   apr apr-util zlib-ng zlib-ng-compat x264 x264-libs \
-				   distrobox
+				   distrobox qemu-img edk2-ovmf genisoimage swtpm swtpm-tools
 
 COPY etc/ /etc/
 COPY usr/ /usr/
